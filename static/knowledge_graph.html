@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Knowledge Graph — ResuMax Project Explorer</title>
+  <meta name="description" content="Interactive force-directed knowledge graph of all projects, technologies, and work experiences from ResuMax Master Profile.">
+  <link rel="stylesheet" href="/kg_style.css">
+</head>
+<body>
+  <div class="kg-app" id="kg-app">
+
+    <!-- Loading State -->
+    <div class="kg-loader" id="loader">
+      <div class="loader-spinner"></div>
+      <div class="loader-text">Building Knowledge Graph…</div>
+    </div>
+
+    <!-- Particle Background -->
+    <canvas id="particle-canvas"></canvas>
+
+    <!-- D3 SVG Canvas -->
+    <svg id="graph-canvas">
+      <defs>
+        <!-- Glow filters -->
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="4" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+        <filter id="glow-purple" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="3" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+        <filter id="glow-rose" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="3" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+        <filter id="glow-cyan" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="3" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+      </defs>
+    </svg>
+
+    <!-- Top Navigation Bar -->
+    <div class="kg-topbar">
+      <div class="kg-topbar-left">
+        <a href="/" class="kg-back-btn" id="back-to-resumax" title="Return to ResuMax">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+          ResuMax
+        </a>
+        <button class="kg-back-btn" id="btn-toggle-sidebar" onclick="toggleSidebar()" title="Toggle Sidebar Filters" style="padding: 5px 8px;">
+          <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h8m-8 6h16"/></svg>
+        </button>
+        <span class="kg-title">Knowledge Graph</span>
+      </div>
+
+      <!-- Center: Specific Project Dropdown & View Mode Switcher -->
+      <div class="kg-topbar-center">
+        <div class="project-select-wrap">
+          <span class="project-select-icon">🎯</span>
+          <select class="project-select" id="project-selector" onchange="handleProjectSelect(this.value)">
+            <option value="all">🌐 All Projects Overview</option>
+            <!-- Populated dynamically -->
+          </select>
+          <svg class="project-select-arrow" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+        </div>
+
+        <div class="view-mode-group">
+          <button class="view-mode-btn active" id="btn-mode-all" onclick="setViewMode('all')">
+            <span>All</span>
+          </button>
+          <button class="view-mode-btn" id="btn-mode-clustered" onclick="setViewMode('clustered')">
+            <span>⚡ Clustered</span>
+          </button>
+          <button class="view-mode-btn" id="btn-mode-focus" onclick="setViewMode('focus')" style="display: none;">
+            <span>🎯 Focused</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="kg-topbar-right">
+        <div class="kg-legend" id="legend-container">
+          <div class="legend-pill active" data-legend="project" onclick="toggleLegend(this,'project')">
+            <span class="legend-dot" style="background: var(--node-github)"></span> Projects
+          </div>
+          <div class="legend-pill active" data-legend="technology" onclick="toggleLegend(this,'technology')">
+            <span class="legend-dot" style="background: var(--node-tech)"></span> Technologies
+          </div>
+          <div class="legend-pill active" data-legend="experience" onclick="toggleLegend(this,'experience')">
+            <span class="legend-dot" style="background: var(--node-experience)"></span> Experience
+          </div>
+        </div>
+        <div class="kg-search-wrap">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <input type="text" class="kg-search" id="search-input" placeholder="Search projects, tech…" oninput="handleSearch(this.value)">
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Focused Project Banner -->
+    <div class="kg-focus-banner" id="focus-banner">
+      <span class="focus-badge">🎯 Focused</span>
+      <span class="focus-proj-title" id="focus-banner-name">StreamVault</span>
+      <button class="focus-clear-btn" onclick="clearProjectFocus()" title="Exit focused view">✕</button>
+    </div>
+
+    <!-- Left Sidebar — Filters & Stats -->
+    <div class="kg-sidebar" id="sidebar">
+      <!-- Declutter / Density Control -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">Graph Density</div>
+        <div class="filter-chips">
+          <div class="filter-chip active" id="chip-declutter-off" onclick="toggleDeclutter(false)">
+            Full Graph
+          </div>
+          <div class="filter-chip" id="chip-declutter-on" onclick="toggleDeclutter(true)">
+            ✨ Declutter (Major Only)
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">Graph Stats</div>
+        <div class="stat-row">
+          <span class="stat-label">Projects</span>
+          <span class="stat-value" id="stat-total-projects">—</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Technologies</span>
+          <span class="stat-value" id="stat-total-techs">—</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Connections</span>
+          <span class="stat-value" id="stat-total-edges">—</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-label">Reviewed</span>
+          <span class="stat-value" id="stat-reviewed">—</span>
+        </div>
+      </div>
+
+      <!-- Source Filters -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">Filter by Source</div>
+        <div class="filter-chips" id="source-filters">
+          <div class="filter-chip active" data-source="all" onclick="toggleSourceFilter(this, 'all')">
+            All
+          </div>
+          <div class="filter-chip" data-source="github" onclick="toggleSourceFilter(this, 'github')">
+            <span class="legend-dot" style="background: var(--node-github); width:6px; height:6px;"></span>
+            GitHub <span class="chip-count" id="count-github">0</span>
+          </div>
+          <div class="filter-chip" data-source="manual" onclick="toggleSourceFilter(this, 'manual')">
+            <span class="legend-dot" style="background: var(--node-manual); width:6px; height:6px;"></span>
+            Manual <span class="chip-count" id="count-manual">0</span>
+          </div>
+          <div class="filter-chip" data-source="local" onclick="toggleSourceFilter(this, 'local')">
+            <span class="legend-dot" style="background: var(--node-local); width:6px; height:6px;"></span>
+            Local <span class="chip-count" id="count-local">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Technologies -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">Top Technologies</div>
+        <div id="tech-bars-container"></div>
+      </div>
+
+      <!-- Review Status -->
+      <div class="sidebar-section">
+        <div class="sidebar-title">Review Status</div>
+        <div class="filter-chips">
+          <div class="filter-chip active" data-review="all" onclick="toggleReviewFilter(this, 'all')">All</div>
+          <div class="filter-chip" data-review="reviewed" onclick="toggleReviewFilter(this, 'reviewed')">
+            ✓ Reviewed <span class="chip-count" id="count-reviewed">0</span>
+          </div>
+          <div class="filter-chip" data-review="pending" onclick="toggleReviewFilter(this, 'pending')">
+            ⏳ Pending <span class="chip-count" id="count-pending">0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detail Panel (right, slides in on click) -->
+    <div class="kg-detail-panel" id="detail-panel">
+      <div class="detail-header">
+        <div class="detail-header-top">
+          <div class="detail-name" id="detail-name">—</div>
+          <button class="detail-close" onclick="closeDetailPanel()">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="detail-badges" id="detail-badges"></div>
+      </div>
+      <div class="detail-body">
+        <div class="detail-section" id="detail-tech-section">
+          <div class="detail-section-title">Tech Stack</div>
+          <div class="detail-tech-chips" id="detail-tech-chips"></div>
+        </div>
+        <div class="detail-section" id="detail-desc-section">
+          <div class="detail-section-title">Description</div>
+          <div class="detail-description" id="detail-description"></div>
+        </div>
+        <div class="detail-section" id="detail-bullets-section" style="display:none;">
+          <div class="detail-section-title">Draft Bullets</div>
+          <ul class="detail-bullets" id="detail-bullets"></ul>
+        </div>
+        <div class="detail-section" id="detail-dates-section">
+          <div class="detail-section-title">Timeline</div>
+          <div class="detail-dates" id="detail-dates"></div>
+        </div>
+        <div class="detail-section" id="detail-link-section" style="display:none;">
+          <a class="detail-link" id="detail-link" href="#" target="_blank" rel="noopener">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+            Open Repository
+          </a>
+        </div>
+        <div class="detail-section" id="detail-connected-section">
+          <div class="detail-section-title" id="detail-connected-title">Connected Projects</div>
+          <div class="detail-connected-list" id="detail-connected-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tooltip -->
+    <div class="kg-tooltip" id="tooltip">
+      <div class="tooltip-title" id="tooltip-title"></div>
+      <div class="tooltip-subtitle" id="tooltip-subtitle"></div>
+      <div class="tooltip-tech" id="tooltip-tech"></div>
+    </div>
+
+    <!-- Bottom Timeline Bar -->
+    <div class="kg-bottom-bar" id="bottom-bar">
+      <span class="timeline-label">Timeline</span>
+      <span class="timeline-value" id="timeline-start">2024</span>
+      <input type="range" class="timeline-range" id="timeline-slider" min="0" max="100" value="100" oninput="handleTimeline(this.value)">
+      <span class="timeline-value" id="timeline-current">All</span>
+      <button class="timeline-reset" onclick="resetTimeline()">Reset</button>
+    </div>
+
+    <!-- Zoom Controls -->
+    <div class="kg-zoom-controls">
+      <button class="zoom-btn" onclick="zoomIn()" title="Zoom In">+</button>
+      <button class="zoom-btn" onclick="zoomOut()" title="Zoom Out">−</button>
+      <button class="zoom-btn" onclick="zoomReset()" title="Reset View" style="font-size:13px;">⟲</button>
+    </div>
+
+  </div>
+
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="/kg_app.js"></script>
+</body>
+</html>
