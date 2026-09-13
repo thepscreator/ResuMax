@@ -10,6 +10,12 @@ import logging
 from datetime import datetime
 from typing import Dict, Any, Optional
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 logger = logging.getLogger(__name__)
 
 
@@ -77,7 +83,7 @@ class LLMClient:
                 api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
                 genai.configure(api_key=api_key)
                 self.backend_client = genai
-                self.model = self.model or "gemini-1.5-flash"
+                self.model = self.model or "gemini-3.6-flash"
             except ImportError:
                 logger.warning("google-generativeai package not available, falling back to mock")
                 self.provider = "mock"
@@ -109,13 +115,43 @@ class LLMClient:
             return self._mock_response(system_prompt, user_prompt)
 
         if self.provider == "gemini":
-            full_prompt = f"{system_prompt}\n\nUSER INPUT:\n{user_prompt}"
-            model = self.backend_client.GenerativeModel(
-                model_name=self.model,
-                generation_config={"temperature": temperature}
+            import time
+            full_prompt = (
+                f"{system_prompt}\n\n"
+                "INSTRUCTION: Apply medium reasoning effort to analyze requirements, cross-reference facts, and output accurate, strictly formatted results.\n\n"
+                f"USER INPUT:\n{user_prompt}"
             )
-            response = model.generate_content(full_prompt)
-            return response.text
+            candidate_models = [self.model, "gemini-3.6", "gemini-3.7-flash", "gemini-3.1-flash-lite"]
+            seen = set()
+            models_to_try = [m for m in candidate_models if m and not (m in seen or seen.add(m))]
+
+            last_err = None
+            for model_name in models_to_try:
+                for attempt in range(3):
+                    try:
+                        model = self.backend_client.GenerativeModel(
+                            model_name=model_name,
+                            generation_config={"temperature": temperature}
+                        )
+                        response = model.generate_content(full_prompt)
+                        return response.text
+                    except Exception as exc:
+                        last_err = exc
+                        err_str = str(exc)
+                        if "429" in err_str or "ResourceExhausted" in err_str or "quota" in err_str.lower():
+                            wait_sec = 2 * (attempt + 1)
+                            logger.warning(
+                                "Gemini rate limit hit on model %s (attempt %d/3). Waiting %ds...",
+                                model_name, attempt + 1, wait_sec
+                            )
+                            time.sleep(wait_sec)
+                            continue
+                        else:
+                            break
+
+            if last_err:
+                raise last_err
+            raise RuntimeError("Failed to generate response from Gemini.")
 
         elif self.provider == "openai":
             response = self.backend_client.chat.completions.create(

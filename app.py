@@ -6,8 +6,18 @@ Serves REST APIs for all 10 stages of the tailoring pipeline and hosts static UI
 import os
 import shutil
 import tempfile
+import logging
 from pathlib import Path
 from typing import Optional, List, Dict, Any
+
+logger = logging.getLogger(__name__)
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -69,6 +79,17 @@ STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 manager = ProfileManager(BASE_DIR / "master_profile.json")
 version_store = VersionStore(EXPORTS_DIR)
+
+# In-memory JD extraction cache to prevent duplicate LLM calls
+_JD_CACHE: Dict[int, JDExtraction] = {}
+
+def get_or_parse_jd(jd_text: str) -> JDExtraction:
+    key = hash(jd_text.strip())
+    if key in _JD_CACHE:
+        return _JD_CACHE[key]
+    parsed = parse_job_description(jd_text)
+    _JD_CACHE[key] = parsed
+    return parsed
 
 
 # ==========================================
@@ -148,7 +169,8 @@ async def update_profile(profile: MasterProfile):
 async def bootstrap_profile(file: UploadFile = File(...)):
     """Bootstrap Master Profile by uploading a resume file."""
     temp_dir = Path(tempfile.mkdtemp())
-    temp_file = temp_dir / file.filename
+    filename = file.filename or "resume.pdf"
+    temp_file = temp_dir / filename
     try:
         with open(temp_file, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
@@ -158,11 +180,15 @@ async def bootstrap_profile(file: UploadFile = File(...)):
 
         return {
             "status": "success",
-            "message": f"Successfully bootstrapped profile from {file.filename}",
+            "message": f"Successfully bootstrapped profile from {filename}",
             "stats": manager.get_stats()
         }
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error(f"Failed to bootstrap profile: {e}", exc_info=True)
+        detail = str(e)
+        if "429" in detail or "ResourceExhausted" in detail:
+            detail = "Gemini rate limit exceeded. Please wait a few seconds and retry."
+        raise HTTPException(status_code=400, detail=detail)
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
@@ -406,20 +432,24 @@ async def get_knowledge_graph_data():
 
 @app.post("/api/tailor/analyze")
 async def analyze_job_description(req: AnalyzeJDRequest):
-    """Stage 3 & 4: Ingest JD, parse structured requirements, and compute gap analysis."""
+    """Stage 3 & 4: Ingest JD, parse structured requirements, compute gap analysis, and rank projects."""
     if not req.jd_text.strip():
         raise HTTPException(status_code=400, detail="Job description text cannot be empty.")
 
     try:
-        jd = parse_job_description(req.jd_text)
+        jd = get_or_parse_jd(req.jd_text)
         manager.profile = manager.load_or_create()
         gap = analyze_gap(manager.profile, jd)
+        ranked = rank_projects_for_jd(manager.profile, jd)
 
         return {
             "jd": jd.model_dump(),
-            "gap_analysis": gap.model_dump()
+            "gap_analysis": gap.model_dump(),
+            "ranked_projects": [p.model_dump() for p in ranked],
+            "target_role": f"{jd.job_title} at {jd.company}"
         }
     except Exception as e:
+        logger.error(f"Failed to analyze JD: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to analyze JD: {e}")
 
 
@@ -429,7 +459,7 @@ async def rank_projects_endpoint(req: ProjectRankRequest):
     if not req.jd_text.strip():
         raise HTTPException(status_code=400, detail="Job description text cannot be empty.")
     try:
-        jd = parse_job_description(req.jd_text)
+        jd = get_or_parse_jd(req.jd_text)
         manager.profile = manager.load_or_create()
         ranked = rank_projects_for_jd(manager.profile, jd)
         return {
@@ -438,6 +468,7 @@ async def rank_projects_endpoint(req: ProjectRankRequest):
             "ranked_projects": [p.model_dump() for p in ranked]
         }
     except Exception as e:
+        logger.error(f"Failed to rank projects: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to rank projects: {e}")
 
 
@@ -448,8 +479,8 @@ async def generate_tailored_resume(req: TailorRequest):
         raise HTTPException(status_code=400, detail="Job description text cannot be empty.")
 
     try:
-        # Stage 3: Parse JD
-        jd = parse_job_description(req.jd_text)
+        # Stage 3: Parse JD (uses cache)
+        jd = get_or_parse_jd(req.jd_text)
         
         # Profile
         current_profile = req.custom_profile or manager.load_or_create()
@@ -617,6 +648,14 @@ async def download_file(filename: str):
         filename=file_path.name,
         media_type="application/octet-stream"
     )
+
+
+@app.get("/knowledge-graph")
+async def serve_knowledge_graph_page():
+    kg_path = STATIC_DIR / "knowledge_graph.html"
+    if kg_path.exists():
+        return FileResponse(str(kg_path))
+    raise HTTPException(status_code=404, detail="Knowledge graph UI not found.")
 
 
 # Serve Static UI files

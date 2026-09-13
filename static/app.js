@@ -527,32 +527,26 @@ async function runTailoringPipeline() {
   btn.disabled = true;
 
   try {
-    // 1. Run Gap Analysis
+    // 1. Run Gap Analysis & Project Relevance Ranking in a single optimized call
     const gapRes = await fetch("/api/tailor/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jd_text: jdText })
     });
     const gapData = await gapRes.json();
-    if (gapRes.ok) {
+    if (!gapRes.ok) {
+      showToast(gapData.detail || "Failed to analyze job description.", "error");
+      return;
+    }
+
+    if (gapData.gap_analysis) {
       renderGapResults(gapData.gap_analysis);
     }
 
-    // 2. Run Project Relevance Ranking
-    const rankRes = await fetch("/api/projects/rank", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jd_text: jdText })
-    });
-    const rankData = await rankRes.json();
-    if (rankRes.ok) {
-      currentRankedProjects = rankData.ranked_projects || [];
-      renderRankedProjects(currentRankedProjects, rankData.target_role);
-      showToast("Projects ranked! Review & approve projects to include in your resume.");
-      document.getElementById("ranked-projects-panel").scrollIntoView({ behavior: "smooth" });
-    } else {
-      showToast(rankData.detail || "Failed to rank projects.", "error");
-    }
+    currentRankedProjects = gapData.ranked_projects || [];
+    renderRankedProjects(currentRankedProjects, gapData.target_role);
+    showToast("Analysis complete & projects ranked! Select projects to include.");
+    document.getElementById("ranked-projects-panel").scrollIntoView({ behavior: "smooth" });
   } catch (err) {
     showToast(`Error: ${err}`, "error");
   } finally {

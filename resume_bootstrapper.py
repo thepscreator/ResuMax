@@ -95,6 +95,24 @@ def bootstrap_master_profile_from_text(raw_text: str, llm_client: Optional[LLMCl
         temperature=0.0
     )
 
+    if not isinstance(extracted_dict, dict):
+        raise ValueError("LLM returned non-JSON structure for resume extraction.")
+    if "personal_info" not in extracted_dict or not isinstance(extracted_dict.get("personal_info"), dict):
+        extracted_dict["personal_info"] = {
+            "full_name": "Candidate",
+            "email": "",
+            "phone": "",
+            "location": "",
+            "linkedin_url": "",
+            "portfolio_url": ""
+        }
+    if "skills" not in extracted_dict or not isinstance(extracted_dict.get("skills"), dict):
+        extracted_dict["skills"] = {"technical": [], "tools": [], "soft": [], "languages": []}
+
+    for list_field in ["work_experience", "education", "projects", "certifications", "achievements"]:
+        if list_field not in extracted_dict or not isinstance(extracted_dict[list_field], list):
+            extracted_dict[list_field] = []
+
     profile = MasterProfile(**extracted_dict)
     profile.ensure_unique_ids()
     return profile
