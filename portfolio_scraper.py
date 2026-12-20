@@ -10,7 +10,7 @@ from typing import List, Dict, Any, Optional
 from urllib.parse import urljoin
 import urllib.request
 
-DEFAULT_PORTFOLIO_URL = "https://pshah.fun"
+DEFAULT_PORTFOLIO_URL = "https://pratham.si"
 USER_AGENT = "Mozilla/5.0 (compatible; ResuMaxPortfolioScraper/1.0)"
 
 

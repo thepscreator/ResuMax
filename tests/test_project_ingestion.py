@@ -78,7 +78,7 @@ async def test_project_ingest_and_review_api(tmp_path):
         assert "projects" in data
 
         # 2. Ingest
-        ingest_res = await client.post("/api/projects/ingest", json={"source": "portfolio", "portfolio_url": "https://pshah.fun"})
+        ingest_res = await client.post("/api/projects/ingest", json={"source": "portfolio", "portfolio_url": "https://pratham.si"})
         assert ingest_res.status_code == 200
         ingest_data = ingest_res.json()
         assert ingest_data["status"] in ["success", "warning", "info"]
@@ -121,7 +121,7 @@ def test_is_project_already_ingested_deduplication(tmp_path):
             id="proj_stream_vault",
             name="StreamVault: Secure HLS Streaming",
             source="github",
-            source_ref="https://github.com/pshah-lab/StreamVault",
+            source_ref="https://github.com/thepscreator/StreamVault",
             reviewed_by_user=True
         )
     ]
@@ -131,8 +131,8 @@ def test_is_project_already_ingested_deduplication(tmp_path):
     assert mgr.is_project_already_ingested(project_id="proj_other") is False
 
     # Test repository URL match (case-insensitive, trailing slash resilient)
-    assert mgr.is_project_already_ingested(source_ref="https://github.com/pshah-lab/StreamVault/") is True
-    assert mgr.is_project_already_ingested(source_ref="https://github.com/pshah-lab/OtherRepo") is False
+    assert mgr.is_project_already_ingested(source_ref="https://github.com/thepscreator/StreamVault/") is True
+    assert mgr.is_project_already_ingested(source_ref="https://github.com/thepscreator/OtherRepo") is False
 
     # Test name match
     assert mgr.is_project_already_ingested(name="StreamVault: Secure HLS Streaming") is True
@@ -142,7 +142,7 @@ def test_is_project_already_ingested_deduplication(tmp_path):
     duplicate_item = ProjectItem(
         id="proj_stream_vault",
         name="StreamVault",
-        source_ref="https://github.com/pshah-lab/StreamVault",
+        source_ref="https://github.com/thepscreator/StreamVault",
         draft_bullets=["New draft bullet that should be skipped"],
         reviewed_by_user=False
     )

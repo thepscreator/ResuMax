@@ -21,7 +21,7 @@ def sample_profile():
             "email": "pshah88669@gmail.com",
             "phone": "+91-6356356971",
             "location": "India",
-            "portfolio_url": "https://pshah.fun"
+            "portfolio_url": "https://pratham.si"
         },
         summary="Cloud Security & Full-Stack Engineer.",
         work_experience=[

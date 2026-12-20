@@ -409,7 +409,7 @@ def cmd_ingest_projects(args):
 
     # 2. Portfolio
     if args.source in ["portfolio", "all"]:
-        port_url = args.portfolio_url or manager.profile.personal_info.portfolio_url or "https://pshah.fun"
+        port_url = args.portfolio_url or manager.profile.personal_info.portfolio_url or "https://pratham.si"
         print(f"  -> Scraping Portfolio site: {port_url}...")
         port_projects = scrape_portfolio(portfolio_url=port_url)
         print(f"     Found {len(port_projects)} portfolio project records.")
