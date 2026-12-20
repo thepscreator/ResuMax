@@ -153,14 +153,14 @@ def generate_latex_code(profile: MasterProfile, tailored: TailoredResume) -> str
     email = profile.personal_info.email or "pshah88669@gmail.com"
     phone = escape_latex(profile.personal_info.phone or "+91-6356356971")
     
-    github_url = profile.personal_info.linkedin_url or "https://github.com/pshah-lab"
+    github_url = profile.personal_info.linkedin_url or "https://github.com/thepscreator"
     # Detect github vs linkedin
     if "github.com" in (profile.personal_info.portfolio_url or ""):
         github_url = profile.personal_info.portfolio_url
     elif "github.com" in (profile.personal_info.linkedin_url or ""):
         github_url = profile.personal_info.linkedin_url
     else:
-        github_url = "https://github.com/pshah-lab"
+        github_url = "https://github.com/thepscreator"
         
     github_handle = "@" + github_url.rstrip("/").split("/")[-1]
     

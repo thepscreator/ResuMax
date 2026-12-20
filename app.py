@@ -246,7 +246,7 @@ async def ingest_projects_endpoint(req: ProjectIngestRequest):
 
         # 2. Portfolio
         if req.source in ["portfolio", "all"]:
-            port_url = req.portfolio_url or current_profile.personal_info.portfolio_url or "https://pshah.fun"
+            port_url = req.portfolio_url or current_profile.personal_info.portfolio_url or "https://pratham.si"
             port_projects = scrape_portfolio(portfolio_url=port_url)
             raw_projects.extend(port_projects)
 
